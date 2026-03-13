@@ -1,11 +1,124 @@
 ---
-import Welcome from '../components/Welcome.astro';
-import Layout from '../layouts/Layout.astro';
-
-// Welcome to Astro! Wondering what to do next? Check out the Astro documentation at https://docs.astro.build
-// Don't want to use any of this? Delete everything in this file, the `assets`, `components`, and `layouts` directories, and start fresh.
+import StatusBadge from "../components/StatusBadge.astro"
+import "../styles/global.css";
 ---
 
-<Layout>
-	<Welcome />
-</Layout>
+<div class="min-h-screen bg-zinc-950 text-zinc-200 p-6 md:p-12 font-sans selection:bg-indigo-500/30">
+  <div class="max-w-5xl mx-auto space-y-8">
+    
+    <header class="flex flex-col md:flex-row md:items-center justify-between gap-6 pb-6 border-b border-zinc-800/50">
+      <div>
+        <h1 class="text-2xl font-semibold tracking-tight text-white">Estado del Sistema</h1>
+        <p class="text-sm text-zinc-400 mt-1">Monitoreo de disponibilidad.</p>
+      </div>
+      
+      <button
+        id="checkBtn"
+        class="group relative inline-flex items-center justify-center gap-2 bg-zinc-100 hover:bg-white text-zinc-900 text-sm font-medium px-5 py-2.5 rounded-lg transition-all active:scale-95 disabled:opacity-70 disabled:pointer-events-none disabled:animate-pulse"
+      >
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 transition-transform group-active:rotate-180" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 21v-5h5"/></svg>
+        <span id="btnText">Ejecutar diagnostico</span>
+      </button>
+    </header>
+
+    <div id="progress" class="hidden w-full h-1 bg-zinc-800/50 rounded-full overflow-hidden">
+      <div id="bar" class="h-full bg-indigo-500 rounded-full w-0 transition-all duration-500 ease-out shadow-[0_0_10px_rgba(99,102,241,0.5)]"></div>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-8 mt-2">
+      <section class="flex flex-col gap-4">
+        <div class="flex items-center gap-2 pb-2">
+          <div class="w-2 h-2 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.4)]"></div>
+          <h2 class="font-medium text-zinc-100">Operativo</h2>
+          <span id="okCount" class="text-xs font-mono text-zinc-500 bg-zinc-900 px-2 py-0.5 rounded-full ml-auto">0</span>
+        </div>
+        <div id="ok" class="space-y-3 empty:after:content-['Esperando_datos...'] empty:after:text-sm empty:after:text-zinc-600 empty:after:block empty:after:p-4 empty:after:border empty:after:border-dashed empty:after:border-zinc-800 empty:after:rounded-xl empty:after:text-center"></div>
+      </section>
+
+      <section class="flex flex-col gap-4">
+        <div class="flex items-center gap-2 pb-2">
+          <div class="w-2 h-2 rounded-full bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.4)]"></div>
+          <h2 class="font-medium text-zinc-100">Requiere Atencion</h2>
+          <span id="errorCount" class="text-xs font-mono text-zinc-500 bg-zinc-900 px-2 py-0.5 rounded-full ml-auto">0</span>
+        </div>
+        <div id="error" class="space-y-3 empty:after:content-['Esperando_datos...'] empty:after:text-sm empty:after:text-zinc-600 empty:after:block empty:after:p-4 empty:after:border empty:after:border-dashed empty:after:border-zinc-800 empty:after:rounded-xl empty:after:text-center"></div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<script is:inline>
+  const btn = document.getElementById("checkBtn")
+  const btnText = document.getElementById("btnText")
+  const bar = document.getElementById("bar")
+  const okContainer = document.getElementById("ok")
+  const errorContainer = document.getElementById("error")
+  const okCount = document.getElementById("okCount")
+  const errorCount = document.getElementById("errorCount")
+
+  btn.addEventListener("click", async () => {
+    btn.disabled = true
+    btnText.textContent = "Verificando..."
+    okContainer.innerHTML = ""
+    errorContainer.innerHTML = ""
+    okCount.textContent = "0"
+    errorCount.textContent = "0"
+    bar.style.width = "15%"
+    document.getElementById("progress").classList.remove("hidden")
+
+    let countOk = 0;
+    let countErr = 0;
+
+    const res = await fetch("/api/check-sites")
+    const data = await res.json()
+
+    bar.style.width = "70%"
+
+    data.forEach(site => {
+      const isOk = site.status === "OK"
+      
+      // Corrección de sintaxis aquí
+      isOk ? countOk++ : countErr++;
+      
+      const div = document.createElement("div")
+      div.className = "group p-4 bg-zinc-900/40 border border-zinc-800 hover:border-zinc-700 hover:bg-zinc-900/80 rounded-xl transition-all duration-200"
+      
+      div.innerHTML = `
+        <div class="flex justify-between items-start mb-1">
+          <h3 class="font-medium text-sm text-zinc-100">${site.name}</h3>
+          <span class="text-[10px] font-semibold tracking-wide uppercase px-2 py-1 rounded-full border ${
+            isOk 
+              ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' 
+              : 'bg-rose-500/10 text-rose-400 border-rose-500/20'
+          }">
+            ${site.status}
+          </span>
+        </div>
+        <div class="text-xs text-zinc-500 mb-2">Cliente: <span class="text-zinc-400">${site.client}</span></div>
+        ${!isOk && site.message ? `
+          <div class="mt-3 p-2.5 rounded-lg bg-rose-950/30 border border-rose-900/50 text-xs text-rose-300/90 leading-relaxed">
+             ${site.message}
+          </div>
+        ` : ''}
+      `
+
+      if (isOk) {
+        okContainer.appendChild(div)
+      } else {
+        errorContainer.appendChild(div)
+      }
+    })
+
+    okCount.textContent = countOk
+    errorCount.textContent = countErr
+    bar.style.width = "100%"
+    
+    setTimeout(() => {
+      document.getElementById("progress").classList.add("hidden")
+      bar.style.width = "0%"
+    }, 1000)
+
+    btn.disabled = false
+    btnText.textContent = "Ejecutar diagnóstico"
+  })
+</script>
